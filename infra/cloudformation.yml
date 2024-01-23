@@ -1,0 +1,58 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Real-time SageMaker endpoint for crack detection
+
+Parameters:
+  ModelDataUrl:
+    Type: String
+    Description: S3 URL to model.tar.gz
+  EndpointName:
+    Type: String
+    Default: crack-detect-prod
+
+Resources:
+  SageMakerExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: sagemaker.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonSageMakerFullAccess
+        - arn:aws:iam::aws:policy/AmazonS3ReadOnlyAccess
+
+  Model:
+    Type: AWS::SageMaker::Model
+    Properties:
+      ExecutionRoleArn: !GetAtt SageMakerExecutionRole.Arn
+      PrimaryContainer:
+        Image: 763104351884.dkr.ecr.us-east-1.amazonaws.com/pytorch-inference:2.3.0-gpu-py311
+        ModelDataUrl: !Ref ModelDataUrl
+
+  EndpointConfig:
+    Type: AWS::SageMaker::EndpointConfig
+    Properties:
+      DataCaptureConfig:
+        EnableCapture: true
+        InitialSamplingPercentage: 20
+        DestinationS3Uri: s3://crack-monitoring/captures/
+        CaptureOptions:
+          - CaptureMode: Input
+          - CaptureMode: Output
+      ProductionVariants:
+        - VariantName: AllTraffic
+          ModelName: !GetAtt Model.ModelName
+          InstanceType: ml.g4dn.xlarge
+          InitialInstanceCount: 2
+
+  Endpoint:
+    Type: AWS::SageMaker::Endpoint
+    Properties:
+      EndpointName: !Ref EndpointName
+      EndpointConfigName: !GetAtt EndpointConfig.EndpointConfigName
+
+Outputs:
+  EndpointArn:
+    Value: !Ref Endpoint
