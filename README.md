@@ -45,10 +45,36 @@ SageMaker Endpoint  ◀── inference request via API Gateway
 
 ## Quickstart
 
-```bash
-# Local sanity-check training
-make train-local
+### Smoke run on a laptop (no SageMaker required)
 
+```bash
+pip install -e ".[dev]"
+
+# Synthesise a tiny crack/intact dataset and train 1 epoch on CPU (~10 s)
+make smoke
+
+# Train 3 epochs on the synthetic dataset (still CPU-friendly)
+make train-local-synthetic
+
+# Download the public surface-cracks sample and train on it
+sm-crack-train-local --data-dir data/crack --epochs 10
+```
+
+The `sm-crack-train-local` CLI:
+
+- `--synthetic` deterministically generates `data/crack/{train,val}/{cracked,intact}/*.jpg`
+  so CI exercises the full prepare → train → evaluate path with no network.
+- omit `--synthetic` to download a small public sample
+  (~10 MB, redistributed under the original SDNET2018 CC-BY licence) into
+  `--data-dir` before training. Falls back to synthesis if the network is
+  unavailable so the command never fails for that reason.
+
+Each epoch computes F1 on the held-out fold and saves the best
+checkpoint at `checkpoints/best.pth`.
+
+### Production run on SageMaker
+
+```bash
 # Submit training job to SageMaker
 python -m sm_crack.train_submit \
     --instance-type ml.g5.xlarge \
